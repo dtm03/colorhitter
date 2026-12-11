@@ -9,7 +9,6 @@ import {
   timeOffSeconds,
   formatTimeOff,
   formatAverage,
-  textColorFor,
 } from "../../mobile/color.js";
 
 function css(rgb) {
@@ -135,11 +134,8 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const ink = textColorFor(bg);
-  const buttonInk = textColorFor(btn);
-
   return (
-    <div className="app-root" style={{ backgroundColor: css(bg), color: ink }}>
+    <div className="app-root" style={{ backgroundColor: css(bg) }}>
       <div className="readout">
         <div className="score">Score: {score}</div>
         <div className="highscore">Highscore: {highscore}</div>
@@ -152,11 +148,7 @@ export default function App() {
         className="hit-btn"
         onClick={onHit}
         disabled={locked}
-        style={{
-          backgroundColor: css(btn),
-          color: buttonInk,
-          borderColor: buttonInk,
-        }}
+        style={{ backgroundColor: css(btn) }}
       >
         Hit the color!
       </button>
