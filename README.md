@@ -1,4 +1,4 @@
-# Color Hitter
+# colorhitter
 
 Small color-matching game experiments in one repo.
 
