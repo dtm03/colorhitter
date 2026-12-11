@@ -1,197 +1,166 @@
 import React, { useEffect, useRef, useState } from "react";
+import {
+  SPEED,
+  buildSweep,
+  colorAt,
+  displayedColor,
+  channelDistance,
+  pointsForDiff,
+  timeOffSeconds,
+  formatTimeOff,
+  formatAverage,
+  textColorFor,
+} from "../../mobile/color.js";
 
-/* Utility helpers */
-function randColor() {
-  return {
-    r: Math.random() * 255,
-    g: Math.random() * 255,
-    b: Math.random() * 255,
-  };
-}
-function intRandColor() {
-  return {
-    r: Math.floor(Math.random() * 256),
-    g: Math.floor(Math.random() * 256),
-    b: Math.floor(Math.random() * 256),
-  };
-}
-function rgbToCss(c) {
-  return `rgb(${Math.round(c.r)}, ${Math.round(c.g)}, ${Math.round(c.b)})`;
-}
-function colorDistance(a, b) {
-  const dr = a.r - b.r;
-  const dg = a.g - b.g;
-  const db = a.b - b.b;
-  return Math.sqrt(dr * dr + dg * dg + db * db);
-}
-function readableTextColor(c) {
-  const lum = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b;
-  return lum > 140 ? "black" : "white";
+function css(rgb) {
+  const [r, g, b] = rgb;
+  return `rgb(${r}, ${g}, ${b})`;
 }
 
-/* Game component */
+function readHighscore() {
+  const value = parseInt(localStorage.getItem("highscore"), 10);
+  return Number.isFinite(value) ? value : 0;
+}
+
+function writeHighscore(value) {
+  localStorage.setItem("highscore", String(value));
+}
+
 export default function App() {
-  const [buttonColor, setButtonColor] = useState(intRandColor());
+  const [bg, setBg] = useState([0, 0, 0]);
+  const [btn, setBtn] = useState([255, 255, 255]);
+  const [score, setScore] = useState(0);
+  const [highscore, setHighscore] = useState(0);
+  const [lastPoints, setLastPoints] = useState(null);
+  const [timeOff, setTimeOff] = useState(null);
+  const [rounds, setRounds] = useState(0);
+  const [locked, setLocked] = useState(false);
 
-  const [running, setRunning] = useState(true);
-  const [lastScore, setLastScore] = useState(null);
-  const [totalScore, setTotalScore] = useState(0);
-  const [round, setRound] = useState(1);
+  const sweepRef = useRef(null);
+  const distanceRef = useRef(0);
+  const directionRef = useRef(1);
+  const colorRef = useRef([0, 0, 0]);
+  const lockedRef = useRef(false);
+  const scoreRef = useRef(0);
+  const highscoreRef = useRef(0);
+  const timeoutRef = useRef(null);
+  const onHitRef = useRef(() => {});
 
-  const bgRef = useRef(randColor());
-  const rafRef = useRef(null);
-  const runningRef = useRef(running);
-  runningRef.current = running;
-
-  const holdRef = useRef({ active: false, expiresAt: 0 });
-
-  const SPEED = 1.5; // approach speed (faster)
-  const HOLD_MS = 2; // shorter hold period
-  const EPSILON_PER_CHANNEL = 0.5; // rounding threshold to decide equality
-  const MIN_BG_DISTANCE_AFTER_HOLD = 110; // ensure new bg is far from button
+  const applyRound = (sweep) => {
+    const initial = displayedColor(colorAt(sweep, 0));
+    sweepRef.current = sweep;
+    distanceRef.current = 0;
+    directionRef.current = 1;
+    colorRef.current = initial;
+    lockedRef.current = false;
+    setBg(initial);
+    setBtn(sweep.button);
+    setLocked(false);
+  };
 
   useEffect(() => {
-    document.body.style.backgroundColor = rgbToCss(bgRef.current);
-    return () => {};
+    const stored = readHighscore();
+    highscoreRef.current = stored;
+    setHighscore(stored);
+    applyRound(buildSweep());
+
+    let last = performance.now();
+    let frame = 0;
+    const tick = (now) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const sweep = sweepRef.current;
+      if (sweep && !lockedRef.current) {
+        let distance = distanceRef.current + directionRef.current * SPEED * dt;
+        if (distance >= sweep.length) {
+          distance = sweep.length;
+          directionRef.current = -1;
+        } else if (distance <= 0) {
+          distance = 0;
+          directionRef.current = 1;
+        }
+        distanceRef.current = distance;
+        const next = displayedColor(colorAt(sweep, distance));
+        colorRef.current = next;
+        setBg(next);
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timeoutRef.current);
+    };
   }, []);
 
+  const onHit = () => {
+    const sweep = sweepRef.current;
+    if (!sweep || lockedRef.current) {
+      return;
+    }
+    lockedRef.current = true;
+    setLocked(true);
+
+    const diff = channelDistance(colorRef.current, sweep.button);
+    const gained = pointsForDiff(diff);
+    setLastPoints(gained);
+    setTimeOff(timeOffSeconds(distanceRef.current, sweep.approach));
+    setRounds((count) => count + 1);
+
+    scoreRef.current += gained;
+    setScore(scoreRef.current);
+    if (scoreRef.current > highscoreRef.current) {
+      highscoreRef.current = scoreRef.current;
+      setHighscore(scoreRef.current);
+      writeHighscore(scoreRef.current);
+    }
+
+    timeoutRef.current = setTimeout(() => applyRound(buildSweep()), 900);
+  };
+  onHitRef.current = onHit;
+
   useEffect(() => {
-    let last = performance.now();
-
-    function step(now) {
-      const dt = Math.max(0, (now - last) / 1000);
-      last = now;
-
-      rafRef.current = requestAnimationFrame(step);
-
-      if (!runningRef.current) return;
-
-      if (holdRef.current.active) {
-        if (now >= holdRef.current.expiresAt) {
-          let tries = 0;
-          let newBg;
-          do {
-            newBg = randColor();
-            tries++;
-          } while (
-            colorDistance(newBg, buttonColor) < MIN_BG_DISTANCE_AFTER_HOLD &&
-            tries < 30
-          );
-          bgRef.current = newBg;
-          document.body.style.backgroundColor = rgbToCss(bgRef.current);
-          holdRef.current.active = false;
-        } else {
-          return;
-        }
+    const onKey = (event) => {
+      if (event.code !== "Space") {
+        return;
       }
-
-      const alpha = 1 - Math.exp(-SPEED * dt);
-      const current = bgRef.current;
-      const target = buttonColor;
-      current.r += (target.r - current.r) * alpha;
-      current.g += (target.g - current.g) * alpha;
-      current.b += (target.b - current.b) * alpha;
-
-      document.body.style.backgroundColor = rgbToCss(current);
-
-      const roundedMatch =
-        Math.abs(Math.round(current.r) - target.r) <= EPSILON_PER_CHANNEL &&
-        Math.abs(Math.round(current.g) - target.g) <= EPSILON_PER_CHANNEL &&
-        Math.abs(Math.round(current.b) - target.b) <= EPSILON_PER_CHANNEL;
-
-      if (roundedMatch) {
-        bgRef.current = { r: target.r, g: target.g, b: target.b };
-        document.body.style.backgroundColor = rgbToCss(bgRef.current);
-        holdRef.current.active = true;
-        holdRef.current.expiresAt = now + HOLD_MS;
+      event.preventDefault();
+      if (event.repeat) {
+        return;
       }
-    }
-
-    rafRef.current = requestAnimationFrame(step);
-    return () => {
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      onHitRef.current();
     };
-  }, [buttonColor]);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
-  function handleHit() {
-    if (!running) return;
-
-    const visibleBg = {
-      r: Math.round(bgRef.current.r),
-      g: Math.round(bgRef.current.g),
-      b: Math.round(bgRef.current.b),
-    };
-    const dist = colorDistance(visibleBg, buttonColor);
-    const maxDist = Math.sqrt(255 * 255 * 3);
-    const closeness = Math.max(0, 1 - dist / maxDist);
-
-    const points = Math.round(Math.max(0, Math.pow(closeness, 5) * 100));
-    setLastScore(points);
-    setTotalScore((p) => p + points);
-
-    setTimeout(() => {
-      nextRound();
-    }, 300);
-  }
-
-  function nextRound() {
-    const newColor = intRandColor();
-    setButtonColor(newColor);
-    let newBg = randColor();
-    let tries = 0;
-    while (
-      colorDistance(newBg, newColor) < MIN_BG_DISTANCE_AFTER_HOLD &&
-      tries < 30
-    ) {
-      newBg = randColor();
-      tries++;
-    }
-    bgRef.current = newBg;
-    document.body.style.backgroundColor = rgbToCss(bgRef.current);
-    setRunning(true);
-    setRound((r) => r + 1);
-  }
+  const ink = textColorFor(bg);
+  const buttonInk = textColorFor(btn);
 
   return (
-    <div className="app-root">
-      <div className="ui">
-        <h1 className="title">Color Hitter</h1>
-
-        <div className="scoreboard">
-          <div>Round: {round}</div>
-          <div>Total: {totalScore}</div>
-          <div>Last: {lastScore === null ? "-" : lastScore}</div>
-        </div>
-
-        <div className="center-area">
-          <button
-            className="hit-btn"
-            onClick={handleHit}
-            style={{
-              background: `rgb(${buttonColor.r}, ${buttonColor.g}, ${buttonColor.b})`,
-              color: readableTextColor(buttonColor),
-            }}
-          >
-            HIT
-          </button>
-        </div>
-
-        <div className="controls">
-          <button
-            className="small"
-            onClick={() => {
-              setButtonColor(intRandColor());
-            }}
-          >
-            Randomize Target
-          </button>
-        </div>
-
-        <p className="legend">
-          The background chases the button color then jumps to a new color and
-          chases again.
-        </p>
+    <div className="app-root" style={{ backgroundColor: css(bg), color: ink }}>
+      <div className="readout">
+        <div className="score">Score: {score}</div>
+        <div className="highscore">Highscore: {highscore}</div>
+        <div className="last-points">{lastPoints === null ? "\u00a0" : `+${lastPoints}`}</div>
+        <div className="detail">{timeOff === null ? "\u00a0" : formatTimeOff(timeOff)}</div>
+        <div className="detail">{rounds === 0 ? "\u00a0" : formatAverage(score, rounds)}</div>
       </div>
+      <button
+        type="button"
+        className="hit-btn"
+        onClick={onHit}
+        disabled={locked}
+        style={{
+          backgroundColor: css(btn),
+          color: buttonInk,
+          borderColor: buttonInk,
+        }}
+      >
+        Hit the color!
+      </button>
+      <p className="hint">Press space when the background matches the button.</p>
     </div>
   );
 }

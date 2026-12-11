@@ -1,6 +1,3 @@
-:root {
-  --max-width: 900px;
-}
 * {
   box-sizing: border-box;
   font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial;
@@ -12,77 +9,47 @@ body,
   margin: 0;
 }
 .app-root {
-  min-height: 100vh;
+  min-height: 100%;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: space-evenly;
   padding: 24px;
-  transition: background 400ms linear;
-}
-.ui {
-  width: 100%;
-  max-width: var(--max-width);
-  padding: 28px;
-  border-radius: 18px;
-  background: #b9b3b3;
-  box-shadow: 0 10px 40px rgba(2, 6, 23, 0.28);
-  color: #fff;
   text-align: center;
 }
-.title {
-  margin: 0 0 12px 0;
+.readout {
+  min-height: 230px;
+}
+.score {
+  font-size: 60px;
+  margin: 20px;
+  font-weight: 700;
+}
+.highscore {
+  font-size: 30px;
+}
+.last-points {
   font-size: 28px;
+  margin-top: 8px;
+  min-height: 36px;
 }
-.scoreboard {
-  display: flex;
-  gap: 14px;
-  justify-content: center;
-  margin-bottom: 18px;
-  font-weight: 600;
-}
-.center-area {
-  display: flex;
-  justify-content: center;
-  margin: 18px 0;
+.detail {
+  font-size: 22px;
+  min-height: 30px;
 }
 .hit-btn {
-  width: 170px;
-  height: 170px;
+  padding: 20px 40px;
   border-radius: 999px;
-  border: none;
-  font-size: 28px;
-  font-weight: 800;
+  border-width: 4px;
+  border-style: solid;
+  font-size: 45px;
   cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   user-select: none;
-  -webkit-tap-highlight-color: transparent;
-  transition: transform 140ms ease;
 }
-.hit-btn:active {
-  transform: translateY(6px);
+.hit-btn:disabled {
+  cursor: default;
 }
-.controls {
-  display: flex;
-  gap: 10px;
-  justify-content: center;
-  margin-top: 14px;
-}
-.small {
-  padding: 8px 12px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.15);
-  border: 1px solid #fff;
-  cursor: pointer;
-  color: #fff;
-  font-weight: 600;
-}
-.small:hover {
-  background: rgba(255, 255, 255, 0.25);
-}
-.legend {
-  margin-top: 16px;
-  opacity: 0.95;
-  font-size: 14px;
+.hint {
+  margin: 0;
+  font-size: 18px;
 }
