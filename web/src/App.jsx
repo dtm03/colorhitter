@@ -1,20 +1,16 @@
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
-  SPEED,
+  NEXT_ROUND_DELAY_MS,
+  advance,
   buildSweep,
   colorAt,
-  displayedColor,
+  toCss,
   channelDistance,
   pointsForDiff,
   timeOffSeconds,
   formatTimeOff,
   formatAverage,
 } from "../../mobile/color.js";
-
-function css(rgb) {
-  const [r, g, b] = rgb;
-  return `rgb(${r}, ${g}, ${b})`;
-}
 
 function readHighscore() {
   const value = parseInt(localStorage.getItem("highscore"), 10);
@@ -38,21 +34,17 @@ export default function App() {
   const sweepRef = useRef(null);
   const distanceRef = useRef(0);
   const directionRef = useRef(1);
-  const colorRef = useRef([0, 0, 0]);
   const lockedRef = useRef(false);
   const scoreRef = useRef(0);
   const highscoreRef = useRef(0);
   const timeoutRef = useRef(null);
-  const onHitRef = useRef(() => {});
 
   const applyRound = (sweep) => {
-    const initial = displayedColor(colorAt(sweep, 0));
     sweepRef.current = sweep;
     distanceRef.current = 0;
     directionRef.current = 1;
-    colorRef.current = initial;
     lockedRef.current = false;
-    setBg(initial);
+    setBg(colorAt(sweep, 0));
     setBtn(sweep.button);
     setLocked(false);
   };
@@ -70,18 +62,10 @@ export default function App() {
       last = now;
       const sweep = sweepRef.current;
       if (sweep && !lockedRef.current) {
-        let distance = distanceRef.current + directionRef.current * SPEED * dt;
-        if (distance >= sweep.length) {
-          distance = sweep.length;
-          directionRef.current = -1;
-        } else if (distance <= 0) {
-          distance = 0;
-          directionRef.current = 1;
-        }
-        distanceRef.current = distance;
-        const next = displayedColor(colorAt(sweep, distance));
-        colorRef.current = next;
-        setBg(next);
+        const next = advance(sweep, distanceRef.current, directionRef.current, dt);
+        distanceRef.current = next.distance;
+        directionRef.current = next.direction;
+        setBg(colorAt(sweep, next.distance));
       }
       frame = requestAnimationFrame(tick);
     };
@@ -101,7 +85,7 @@ export default function App() {
     lockedRef.current = true;
     setLocked(true);
 
-    const diff = channelDistance(colorRef.current, sweep.button);
+    const diff = channelDistance(colorAt(sweep, distanceRef.current), sweep.button);
     const gained = pointsForDiff(diff);
     setLastPoints(gained);
     setTimeOff(timeOffSeconds(distanceRef.current, sweep.approach));
@@ -115,9 +99,8 @@ export default function App() {
       writeHighscore(scoreRef.current);
     }
 
-    timeoutRef.current = setTimeout(() => applyRound(buildSweep()), 900);
+    timeoutRef.current = setTimeout(() => applyRound(buildSweep()), NEXT_ROUND_DELAY_MS);
   };
-  onHitRef.current = onHit;
 
   useEffect(() => {
     const onKey = (event) => {
@@ -128,14 +111,14 @@ export default function App() {
       if (event.repeat) {
         return;
       }
-      onHitRef.current();
+      onHit();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
   return (
-    <div className="app-root" style={{ backgroundColor: css(bg) }}>
+    <div className="app-root" style={{ backgroundColor: toCss(bg) }}>
       <div className="readout">
         <div className="score">Score: {score}</div>
         <div className="highscore">Highscore: {highscore}</div>
@@ -148,7 +131,7 @@ export default function App() {
         className="hit-btn"
         onClick={onHit}
         disabled={locked}
-        style={{ backgroundColor: css(btn) }}
+        style={{ backgroundColor: toCss(btn) }}
       >
         Hit the color!
       </button>

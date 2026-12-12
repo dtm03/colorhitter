@@ -1,3 +1,11 @@
+const SPEED = 130;
+const MIN_BUTTON_DISTANCE = 400;
+const MIN_ENDPOINT_DISTANCE = 80;
+const MAX_POINTS = 1000;
+const POINTS_FALLOFF = 80;
+
+export const NEXT_ROUND_DELAY_MS = 900;
+
 function randomChannel() {
     return Math.floor(Math.random() * 256);
 }
@@ -6,31 +14,29 @@ function randomRgb() {
     return [randomChannel(), randomChannel(), randomChannel()];
 }
 
-function channelDistance(a, b) {
+export function channelDistance(a, b) {
     return Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
 }
 
 function farFrom(target) {
     for (let attempt = 0; attempt < 60; attempt++) {
         const color = randomRgb();
-        if (channelDistance(color, target) >= 400) {
+        if (channelDistance(color, target) >= MIN_BUTTON_DISTANCE) {
             return color;
         }
     }
     return target.map((channel) => (channel < 128 ? 255 : 0));
 }
 
-// A round travels from a far color, through the button color, out to another
-// far color, then reverses. The button color is the point the player is timing.
-function buildSweep() {
+export function buildSweep() {
     const button = randomRgb();
     const from = farFrom(button);
     let away = farFrom(button);
-    for (let attempt = 0; attempt < 10 && channelDistance(away, from) < 80; attempt++) {
+    for (let attempt = 0; attempt < 10 && channelDistance(away, from) < MIN_ENDPOINT_DISTANCE; attempt++) {
         away = farFrom(button);
     }
     const approach = channelDistance(from, button);
-    const depart = Math.max(channelDistance(button, away), 1);
+    const depart = channelDistance(button, away);
     return {
         button,
         from,
@@ -42,64 +48,45 @@ function buildSweep() {
 }
 
 function lerpRgb(a, b, t) {
-    if (t <= 0) {
-        return a.slice();
-    }
-    if (t >= 1) {
-        return b.slice();
-    }
-    return a.map((channel, index) => channel + (b[index] - channel) * t);
+    return a.map((channel, index) => Math.round(channel + (b[index] - channel) * t));
 }
 
-function colorAt(sweep, distance) {
+export function colorAt(sweep, distance) {
     if (distance <= sweep.approach) {
-        const t = sweep.approach === 0 ? 1 : distance / sweep.approach;
-        return lerpRgb(sweep.from, sweep.button, t);
+        return lerpRgb(sweep.from, sweep.button, distance / sweep.approach);
     }
-    const t = sweep.depart === 0 ? 1 : (distance - sweep.approach) / sweep.depart;
-    return lerpRgb(sweep.button, sweep.away, t);
+    return lerpRgb(sweep.button, sweep.away, (distance - sweep.approach) / sweep.depart);
 }
 
-function displayedColor(rgb) {
-    return rgb.map((channel) => Math.max(0, Math.min(255, Math.round(channel))));
+export function toCss([r, g, b]) {
+    return `rgb(${r}, ${g}, ${b})`;
 }
 
-const SPEED = 130;
-
-function pointsForDiff(diff) {
-    // Perfect match is 1000. A small miss stays close to that, then points fall away.
-    return Math.max(0, Math.round(1000 * Math.exp(-Math.pow(diff / 80, 2))));
+export function advance(sweep, distance, direction, seconds) {
+    const next = distance + direction * SPEED * seconds;
+    if (next >= sweep.length) {
+        return { distance: sweep.length, direction: -1 };
+    }
+    if (next <= 0) {
+        return { distance: 0, direction: 1 };
+    }
+    return { distance: next, direction };
 }
 
-function timeOffSeconds(distance, approach) {
+export function pointsForDiff(diff) {
+    return Math.round(MAX_POINTS * Math.exp(-((diff / POINTS_FALLOFF) ** 2)));
+}
+
+export function timeOffSeconds(distance, approach) {
     return Math.abs(distance - approach) / SPEED;
 }
 
-function formatTimeOff(seconds) {
+export function formatTimeOff(seconds) {
     return `${seconds.toFixed(2)}s off`;
 }
 
-function formatAverage(score, rounds) {
+export function formatAverage(score, rounds) {
     const average = score / rounds;
     const text = Number.isInteger(average) ? String(average) : average.toFixed(1);
     return `Avg: ${text}`;
 }
-
-function textColorFor(rgb) {
-    const [r, g, b] = displayedColor(rgb).map((channel) => channel / 255);
-    const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    return luminance > 0.55 ? '#111111' : '#ffffff';
-}
-
-export {
-    SPEED,
-    buildSweep,
-    colorAt,
-    displayedColor,
-    channelDistance,
-    pointsForDiff,
-    timeOffSeconds,
-    formatTimeOff,
-    formatAverage,
-    textColorFor,
-};

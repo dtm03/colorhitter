@@ -1,24 +1,19 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View, Text, Pressable } from 'react-native';
 import styles from './styles';
 import { readHighscore, writeHighscore } from './functions';
 import {
-    SPEED,
+    NEXT_ROUND_DELAY_MS,
+    advance,
     buildSweep,
     colorAt,
-    displayedColor,
+    toCss,
     channelDistance,
     pointsForDiff,
     timeOffSeconds,
     formatTimeOff,
     formatAverage,
-    textColorFor,
 } from './color';
-
-function css(rgb) {
-    const [r, g, b] = rgb;
-    return `rgb(${r}, ${g}, ${b})`;
-}
 
 export default function App() {
     const [bg, setBg] = useState([0, 0, 0]);
@@ -33,20 +28,17 @@ export default function App() {
     const sweepRef = useRef(null);
     const distanceRef = useRef(0);
     const directionRef = useRef(1);
-    const colorRef = useRef([0, 0, 0]);
     const lockedRef = useRef(false);
     const scoreRef = useRef(0);
     const highscoreRef = useRef(0);
     const timeoutRef = useRef(null);
 
     const applyRound = (sweep) => {
-        const initial = displayedColor(colorAt(sweep, 0));
         sweepRef.current = sweep;
         distanceRef.current = 0;
         directionRef.current = 1;
-        colorRef.current = initial;
         lockedRef.current = false;
-        setBg(initial);
+        setBg(colorAt(sweep, 0));
         setBtn(sweep.button);
         setLocked(false);
     };
@@ -54,11 +46,12 @@ export default function App() {
     useEffect(() => {
         let alive = true;
         readHighscore().then((value) => {
-            if (!alive) {
+            if (!alive || value <= highscoreRef.current) {
                 return;
             }
             highscoreRef.current = value;
             setHighscore(value);
+            writeHighscore(value);
         });
         applyRound(buildSweep());
 
@@ -70,18 +63,10 @@ export default function App() {
             last = now;
             const sweep = sweepRef.current;
             if (sweep && !lockedRef.current) {
-                let distance = distanceRef.current + directionRef.current * SPEED * dt;
-                if (distance >= sweep.length) {
-                    distance = sweep.length;
-                    directionRef.current = -1;
-                } else if (distance <= 0) {
-                    distance = 0;
-                    directionRef.current = 1;
-                }
-                distanceRef.current = distance;
-                const next = displayedColor(colorAt(sweep, distance));
-                colorRef.current = next;
-                setBg(next);
+                const next = advance(sweep, distanceRef.current, directionRef.current, dt);
+                distanceRef.current = next.distance;
+                directionRef.current = next.direction;
+                setBg(colorAt(sweep, next.distance));
             }
             frame = requestAnimationFrame(tick);
         };
@@ -102,7 +87,7 @@ export default function App() {
         lockedRef.current = true;
         setLocked(true);
 
-        const diff = channelDistance(colorRef.current, sweep.button);
+        const diff = channelDistance(colorAt(sweep, distanceRef.current), sweep.button);
         const gained = pointsForDiff(diff);
         setLastPoints(gained);
         setTimeOff(timeOffSeconds(distanceRef.current, sweep.approach));
@@ -116,31 +101,30 @@ export default function App() {
             writeHighscore(scoreRef.current);
         }
 
-        timeoutRef.current = setTimeout(() => applyRound(buildSweep()), 900);
+        timeoutRef.current = setTimeout(() => applyRound(buildSweep()), NEXT_ROUND_DELAY_MS);
     };
 
-    const ink = textColorFor(bg);
-    const buttonInk = textColorFor(btn);
-
     return (
-        <View style={[styles.container, { backgroundColor: css(bg) }]}>
+        <View style={[styles.container, { backgroundColor: toCss(bg) }]}>
             <View style={styles.readout}>
-                <Text style={[styles.score, { color: ink }]}>Score: {score}</Text>
-                <Text style={[styles.highScore, { color: ink }]}>Highscore: {highscore}</Text>
-                <Text style={[styles.lastPoints, { color: ink }]}>
+                <Text style={styles.score}>Score: {score}</Text>
+                <Text style={styles.highScore}>Highscore: {highscore}</Text>
+                <Text style={styles.lastPoints}>
                     {lastPoints === null ? ' ' : `+${lastPoints}`}
                 </Text>
-                <Text style={[styles.detail, { color: ink }]}>
+                <Text style={styles.detail}>
                     {timeOff === null ? ' ' : formatTimeOff(timeOff)}
                 </Text>
-                <Text style={[styles.detail, { color: ink }]}>
+                <Text style={styles.detail}>
                     {rounds === 0 ? ' ' : formatAverage(score, rounds)}
                 </Text>
             </View>
-            <Pressable onPress={onHit} disabled={locked}>
-                <View style={[styles.button, { backgroundColor: css(btn), borderColor: buttonInk }]}>
-                    <Text style={[styles.buttonText, { color: buttonInk }]}>Hit the color!</Text>
-                </View>
+            <Pressable
+                onPress={onHit}
+                disabled={locked}
+                style={[styles.button, { backgroundColor: toCss(btn) }]}
+            >
+                <Text style={styles.buttonText}>Hit the color!</Text>
             </Pressable>
         </View>
     );
