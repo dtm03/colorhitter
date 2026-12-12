@@ -14,29 +14,31 @@ const styles = StyleSheet.create({
         paddingVertical: 20,
         paddingHorizontal: 40,
         borderRadius: 100,
-        backgroundColor: "lightgrey",
         borderWidth: 4,
+        borderColor: '#fff',
     },
     lastPoints: {
+        color: '#fff',
         fontSize: 28,
         marginTop: 8,
         minHeight: 36,
     },
     detail: {
+        color: '#fff',
         fontSize: 22,
         minHeight: 30,
     },
     buttonText: {
-        color: "white",
+        color: '#fff',
         fontSize: 45,
     },
     score: {
-        color: "white",
+        color: '#fff',
         fontSize: 60,
         margin: 20,
     },
     highScore: {
-        color: "white",
+        color: '#fff',
         fontSize: 30,
     },
 });
